@@ -210,9 +210,10 @@ tr.rank-1 td{background:var(--accent-soft);}
 }
 .app-version{
   position:fixed;left:10px;bottom:8px;
-  font-family:'Manrope';font-size:11px;font-weight:600;
-  color:var(--ink-dim);opacity:.6;letter-spacing:.02em;
-  pointer-events:none;z-index:5;
+  font-family:'Manrope';font-size:13px;font-weight:800;
+  color:var(--ink);background:var(--surface);border:1px solid var(--border);
+  border-radius:999px;padding:3px 10px;box-shadow:var(--shadow);
+  letter-spacing:.02em;pointer-events:none;z-index:25;
 }
 
 /* ---- navigation : boutons plus visibles avec flèches colorées ---- */
@@ -327,10 +328,10 @@ function swatchStyle(c){
 
 // Numéro de version affiché en bas à gauche de l'écran, à incrémenter à
 // chaque nouvelle mise à jour de l'application.
-var APP_VERSION = 'v3.3';
+var APP_VERSION = 'v3.5';
 (function(){
   var el = document.getElementById('app-version');
-  if (el) el.textContent = APP_VERSION;
+  if (el) el.textContent = 'TirScore ' + APP_VERSION;
 })();
 
 var state = {
@@ -405,7 +406,17 @@ function teamById(id){ return state.teams.find(function(t){return t.id===id;}); 
 function colorForTeam(teamOrId){
   var t = (teamOrId && typeof teamOrId === 'object') ? teamOrId : teamById(teamOrId);
   if (!t) return colorOf(teamOrId);
-  return colorOf(t.color || t.id);
+  // Une équipe peut porter un nom choisi par l'enseignant : il remplace alors
+  // la couleur comme libellé partout (chips, classements, exports), la
+  // couleur restant celle de la chasuble.
+  var col = colorOf(t.color || t.id);
+  var name = t.name && String(t.name).trim();
+  return Object.assign({}, col, {label: name || col.label, colorLabel: col.label, named: !!name});
+}
+// Valeur de points saisie librement : nombre entier, au moins 1
+function parsePoints(v){
+  var n = Math.round(parseFloat(String(v == null ? '' : v).replace(',', '.')));
+  return (n >= 1) ? n : null;
 }
 function usedColorIds(excludeTeamId){
   return state.teams.filter(function(t){ return t.id !== excludeTeamId; }).map(function(t){ return t.color || t.id; });
@@ -428,7 +439,7 @@ function seanceSeries(sea){
       return {
         name: (s.name && String(s.name).trim()) || ('Série '+(i+1)),
         shots: Math.max(1, parseInt(s.shots, 10) || 10),
-        value: Math.max(1, parseInt(s.value, 10) || 1),
+        value: parsePoints(s.value) || 1,
         instr: (s.instr && String(s.instr).trim()) || '',
         min: 0
       };
@@ -438,7 +449,7 @@ function seanceSeries(sea){
   var min = sea && sea.tirMin != null ? Math.round(sea.tirMin) : 0;
   return [{name:'Série 1', shots:max, value:1, min:min, legacy:true}, {name:'Série 2', shots:max, value:1, min:min, legacy:true}];
 }
-function ptsLabel(v){ return v + ' pt' + (v > 1 ? 's' : ''); }
+function ptsLabel(v){ return fmtNum(v) + ' pt' + (v > 1 ? 's' : ''); }
 function serieSummary(s){
   if (!s.legacy && s.instr) return serieSummaryBase(s) + '<div class="serie-instr">'+esc(s.instr)+'</div>';
   return serieSummaryBase(s);
@@ -842,13 +853,13 @@ function renderEleveEquipe(){
     var c = colorForTeam(t);
     var n = studentsOfTeam(t.id).length;
     return '<button class="team-swatch" style="'+swatchStyle(c)+'" data-action="pick-team" data-id="'+t.id+'">'+
-      esc(c.label) + '<small>'+n+' élève'+(n>1?'s':'')+'</small></button>';
+      esc(c.label) + '<small>'+(c.named ? esc(c.colorLabel)+' · ' : '')+n+' élève'+(n>1?'s':'')+'</small></button>';
   }).join('');
   return (
     '<div class="stack center">' +
       '<div class="eyebrow">'+esc(sea.label)+'</div>' +
       '<div class="eyebrow">🎯 Saisie Score</div>' +
-      '<h2>Choisis la couleur de ton équipe</h2>' +
+      '<h2>Choisis ton équipe</h2>' +
       '<div class="team-grid">'+swatches+'</div>' +
       '<button class="btn-nav" data-action="go-eleve"><span class="nav-arrow back">&larr;</span>Retour</button>' +
     '</div>'
@@ -1108,6 +1119,9 @@ function renderProfEquipes(){
         '<div class="chip" style="'+swatchStyle(c)+'">'+esc(c.label)+' · '+students.length+'</div>' +
         '<button class="iconbtn" data-action="delete-team" data-id="'+t.id+'" title="Supprimer l\'équipe">✕</button>' +
       '</div>' +
+      '<div class="field"><label>Nom de l\'équipe</label>' +
+        '<input data-action="rename-team" data-id="'+t.id+'" value="'+esc(t.name||'')+'" placeholder="'+esc(c.colorLabel)+' (par défaut)" maxlength="30">' +
+      '</div>' +
       '<div class="field"><label>Couleur (chasuble)</label>' +
         '<select data-action="recolor-team" data-id="'+t.id+'">'+colorOptions+'</select>' +
       '</div>' +
@@ -1120,7 +1134,7 @@ function renderProfEquipes(){
     '<div class="stack">' +
       '<div class="card stack">' +
         '<div class="eyebrow">Équipes (3-4 élèves par équipe)</div>' +
-        '<p class="muted">Changez la couleur d\'une équipe à tout moment (si les chasubles changent) : ses élèves, ses résultats de tir et ses matchs restent attachés à l\'équipe.</p>' +
+        '<p class="muted">Donnez un nom à chaque équipe (sinon c\'est sa couleur qui sert de nom). Nom et couleur se changent à tout moment : ses élèves, ses résultats de tir et ses matchs restent attachés à l\'équipe.</p>' +
         '<button class="btn primary" data-action="add-team"'+(allColorsUsed?' disabled':'')+'>+ Nouvelle équipe</button>' +
         (allColorsUsed ? '<p class="muted">Les 9 couleurs sont déjà utilisées dans cette classe.</p>' : '') +
       '</div>' +
@@ -1162,15 +1176,13 @@ function seanceSummaryHtml(s){
 function renderSeanceForm(){
   var f = state.seanceForm;
   var editing = !!f.editingId;
-  var valueOpts = function(sel){
-    return [1,2,3,4,5].map(function(v){ return '<option value="'+v+'"'+(v===sel?' selected':'')+'>'+ptsLabel(v)+'</option>'; }).join('');
-  };
+
   var seriesRows = f.series.map(function(s, i){
     return '<div class="serie-edit">' +
       '<span class="lesson-plan-num">'+(i+1)+'</span>' +
       '<div class="field" style="flex:2;min-width:160px"><label>Nom de l\'exercice</label><input data-sf="series.'+i+'.name" value="'+esc(s.name)+'" placeholder="ex. Lancer franc"></div>' +
       '<div class="field" style="flex:0 0 96px"><label>Nb de tirs</label><input type="number" min="1" step="1" data-sf="series.'+i+'.shots" value="'+s.shots+'"></div>' +
-      '<div class="field" style="flex:0 0 110px"><label>Valeur / tir</label><select data-sf="series.'+i+'.value">'+valueOpts(s.value)+'</select></div>' +
+      '<div class="field" style="flex:0 0 110px"><label>Pts / tir réussi</label><input type="number" inputmode="numeric" min="1" step="1" data-sf="series.'+i+'.value" value="'+esc(s.value)+'" placeholder="ex. 1, 2, 3, 10"></div>' +
       (f.series.length > 1 ? '<button class="iconbtn" data-action="seance-series-remove" data-idx="'+i+'" title="Retirer cette série">✕</button>' : '') +
       '<div class="field" style="flex:1 1 100%"><label>Consigne (facultatif, affichée à l\'élève)</label><textarea rows="2" data-sf="series.'+i+'.instr" placeholder="ex. Derrière la ligne à 3 pts, 5 positions, un tir par position">'+esc(s.instr||'')+'</textarea></div>' +
     '</div>';
@@ -1274,7 +1286,7 @@ function renderProfResultats(){
       if (p == null) return '<td>—</td>';
       total += p;
       var made = t['made'+(i+1)];
-      return '<td>'+(made != null && !s.legacy && s.value > 1 ? made+' <span class="muted">→ '+fmtNum(p)+'</span>' : fmtNum(p))+'</td>';
+      return '<td>'+(made != null && !s.legacy && s.value !== 1 ? made+' <span class="muted">→ '+fmtNum(p)+'</span>' : fmtNum(p))+'</td>';
     }).join('');
     return '<tr><td><span class="chip" style="'+swatchStyle(c)+'">'+esc(c.label)+'</span></td>' +
       '<td>'+esc(stu.firstName)+'</td>' + cells +
@@ -2038,7 +2050,7 @@ function wireDynamic(){
       var shots = slider.getAttribute('data-shots');
       if (disp) disp.innerHTML = fmtNum(state.saisieValue) + (shots ? ' <small style="font-size:.4em">/ '+shots+'</small>' : '');
       var pd = document.getElementById('slider-points');
-      if (pd) pd.textContent = '= ' + fmtNum(state.saisieValue * (parseInt(slider.getAttribute('data-value'),10)||1)) + ' pts';
+      if (pd) pd.textContent = '= ' + fmtNum(state.saisieValue * (parseFloat(slider.getAttribute('data-value'))||1)) + ' pts';
     });
   }
   var scoreASlider = document.getElementById('match-scoreA');
@@ -2190,6 +2202,15 @@ function handleAction(action, el){
 
     case 'add-team': addTeam(); break;
     case 'recolor-team': recolorTeam(el.getAttribute('data-id'), el.value); break;
+    case 'rename-team':
+      var rnTeam = teamById(el.getAttribute('data-id'));
+      var rnName = (el.value || '').trim();
+      if (rnTeam && (rnTeam.name || '') !== rnName){
+        db.doc('classes/'+state.adminClassId+'/teams/'+rnTeam.id).update({name: rnName}).then(function(){
+          flash(rnName ? 'Équipe renommée : '+rnName+'.' : 'Nom effacé : l\'équipe reprend le nom de sa couleur.');
+        });
+      }
+      break;
     case 'delete-team': deleteTeam(el.getAttribute('data-id')); break;
     case 'add-student': addStudent(el.getAttribute('data-team')); break;
     case 'delete-student': deleteStudent(el.getAttribute('data-id')); break;
@@ -2600,7 +2621,7 @@ function createSeance(){
     return {
       name: (s.name || '').trim() || ('Série '+(i+1)),
       shots: Math.max(1, parseInt(s.shots, 10) || 10),
-      value: Math.max(1, parseInt(s.value, 10) || 1),
+      value: parsePoints(s.value) || 1,
       instr: (s.instr || '').trim()
     };
   });
@@ -2634,7 +2655,8 @@ function setSeanceFormField(path, value){
   var parts = path.split('.');
   if (parts[0] === 'series'){
     var s = f.series[parseInt(parts[1],10)]; if (!s) return;
-    s[parts[2]] = (parts[2] === 'name' || parts[2] === 'instr') ? value : (parseInt(value, 10) || '');
+    s[parts[2]] = (parts[2] === 'name' || parts[2] === 'instr') ? value
+      : (parts[2] === 'value' ? (parsePoints(value) || '') : (parseInt(value, 10) || ''));
   } else {
     f[parts[0]] = value;
   }
