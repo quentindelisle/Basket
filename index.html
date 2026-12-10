@@ -266,7 +266,7 @@ tr.rank-1 td{background:var(--accent-soft);}
 .lesson-row{padding:10px 0;border-bottom:1px solid var(--border);}
 .lesson-row:last-child{border-bottom:none;}
 .lesson-plan{display:flex;flex-direction:column;gap:4px;margin-top:8px;padding-left:4px;}
-.lesson-plan-item{display:flex;align-items:center;gap:8px;font-size:14px;}
+.lesson-plan-item{display:flex;align-items:flex-start;gap:8px;font-size:14px;}
 .lesson-plan-item.power{color:var(--accent);font-weight:700;}
 .lesson-plan-num{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--accent-soft);color:var(--ink);font-size:12px;font-weight:800;flex:0 0 auto;}
 .court-badge.big{font-size:20px;padding:8px 20px;color:var(--ink);background:var(--accent-soft);border:2px solid var(--accent);}
@@ -279,6 +279,10 @@ tr.rank-1 td{background:var(--accent-soft);}
 .rank-evo{font-size:12px;font-weight:800;}
 .rank-evo.up{color:var(--good);}
 .rank-evo.down{color:var(--danger);}
+.serie-instr{font-size:13px;color:var(--ink-dim);font-style:italic;margin-top:2px;white-space:pre-line;}
+.instr-box{width:100%;text-align:left;border-left:4px solid var(--accent2);background:var(--surface);border-radius:10px;padding:12px 16px;font-size:18px;font-weight:600;white-space:pre-line;box-shadow:var(--shadow);}
+.instr-box .eyebrow{display:block;margin-bottom:4px;color:var(--accent2);}
+.field textarea{font-family:'Manrope';font-size:15px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--ink);resize:vertical;}
 .timeout-box{border:3px solid var(--warn);border-radius:var(--radius);padding:14px;background:color-mix(in srgb,var(--warn) 12%,var(--surface));display:flex;flex-direction:column;align-items:center;gap:8px;}
 .timer-display.timeout{color:var(--warn);}
 .timeout-btn{border:2px solid var(--warn);font-weight:800;min-height:48px;padding:10px 22px;}
@@ -323,7 +327,7 @@ function swatchStyle(c){
 
 // Numéro de version affiché en bas à gauche de l'écran, à incrémenter à
 // chaque nouvelle mise à jour de l'application.
-var APP_VERSION = 'v3.1';
+var APP_VERSION = 'v3.3';
 (function(){
   var el = document.getElementById('app-version');
   if (el) el.textContent = APP_VERSION;
@@ -425,6 +429,7 @@ function seanceSeries(sea){
         name: (s.name && String(s.name).trim()) || ('Série '+(i+1)),
         shots: Math.max(1, parseInt(s.shots, 10) || 10),
         value: Math.max(1, parseInt(s.value, 10) || 1),
+        instr: (s.instr && String(s.instr).trim()) || '',
         min: 0
       };
     });
@@ -435,6 +440,10 @@ function seanceSeries(sea){
 }
 function ptsLabel(v){ return v + ' pt' + (v > 1 ? 's' : ''); }
 function serieSummary(s){
+  if (!s.legacy && s.instr) return serieSummaryBase(s) + '<div class="serie-instr">'+esc(s.instr)+'</div>';
+  return serieSummaryBase(s);
+}
+function serieSummaryBase(s){
   return s.legacy ? (esc(s.name)+' · curseur '+s.min+' à '+s.shots)
     : (esc(s.name)+' · '+s.shots+' tirs × '+ptsLabel(s.value)+' <span class="muted">(max '+(s.shots*s.value)+')</span>');
 }
@@ -879,7 +888,8 @@ function renderEleveFiche(){
   var series = seanceSeries(sea);
   function serieBlock(s, n){
     var pts = tirSeriePoints(tir, sea, n);
-    var info = s.legacy ? '' : '<div class="serie-empty">'+s.shots+' tirs · '+ptsLabel(s.value)+' par tir réussi</div>';
+    var info = s.legacy ? '' : '<div class="serie-empty">'+s.shots+' tirs · '+ptsLabel(s.value)+' par tir réussi</div>' +
+      (s.instr ? '<div class="serie-instr">'+esc(s.instr)+'</div>' : '');
     if (pts != null){
       var made = tir['made'+n];
       var detail = (made != null && !s.legacy) ? '<div class="serie-empty">'+made+' / '+s.shots+' réussis</div>' : '';
@@ -923,6 +933,7 @@ function renderEleveSaisie(){
     '<div class="stack center">' +
       '<button class="btn-nav" data-action="cancel-saisie"><span class="nav-arrow back">&larr;</span>Annuler</button>' +
       '<h2>'+esc(stu.firstName)+' — '+esc(s.name)+'</h2>' +
+      (s.instr ? '<div class="instr-box"><span class="eyebrow">📌 Consigne</span><div>'+esc(s.instr)+'</div></div>' : '') +
       (s.legacy ? '' : '<p class="muted">Combien de tirs as-tu réussis sur '+s.shots+' ? Chaque tir réussi vaut '+ptsLabel(s.value)+'.</p>') +
       '<div class="card slider-wrap">' +
         '<div class="slider-value" id="slider-display">'+fmtNum(v)+(s.legacy?'':' <small style="font-size:.4em">/ '+s.shots+'</small>')+'</div>' +
@@ -1123,7 +1134,7 @@ function renderProfEquipes(){
 function newSeanceForm(){
   var today = new Date().toISOString().slice(0,10);
   var last = state.seances.slice().sort(function(a,b){ return (b.createdAt||0)-(a.createdAt||0); })[0];
-  var series = last ? seanceSeries(last).map(function(s){ return {name: s.legacy ? s.name : s.name, shots: s.shots, value: s.value}; })
+  var series = last ? seanceSeries(last).map(function(s){ return {name: s.name, shots: s.shots, value: s.value, instr: s.instr || ''}; })
     : [{name:'Série 1', shots:10, value:1}, {name:'Série 2', shots:10, value:1}];
   return {
     editingId: null, label: '', date: today, series: series,
@@ -1134,7 +1145,7 @@ function newSeanceForm(){
 function seanceFormFrom(sea){
   return {
     editingId: sea.id, label: sea.label || '', date: sea.date || '',
-    series: seanceSeries(sea).map(function(s){ return {name:s.name, shots:s.shots, value:s.value}; }),
+    series: seanceSeries(sea).map(function(s){ return {name:s.name, shots:s.shots, value:s.value, instr:s.instr || ''}; }),
     powerName: sea.powerName || '', powerBonus: sea.powerBonus != null ? sea.powerBonus : 2
   };
 }
@@ -1143,7 +1154,7 @@ function seanceSummaryHtml(s){
   var total = series.reduce(function(a, x){ return a + (x.legacy ? 0 : x.shots * x.value); }, 0);
   var p = seancePower(s);
   return '<div class="lesson-plan">' +
-    series.map(function(x, i){ return '<div class="lesson-plan-item"><span class="lesson-plan-num">'+(i+1)+'</span>'+serieSummary(x)+'</div>'; }).join('') +
+    series.map(function(x, i){ return '<div class="lesson-plan-item"><span class="lesson-plan-num">'+(i+1)+'</span><div>'+serieSummary(x)+'</div></div>'; }).join('') +
     (total ? '<div class="muted" style="font-size:12px">Total possible en précision : '+total+' pts par élève</div>' : '') +
     (p ? '<div class="lesson-plan-item power"><span class="lesson-plan-num">⚡</span>Super pouvoir « '+esc(p.name)+' » · +'+ptsLabel(p.bonus)+' par utilisation</div>' : '') +
   '</div>';
@@ -1161,6 +1172,7 @@ function renderSeanceForm(){
       '<div class="field" style="flex:0 0 96px"><label>Nb de tirs</label><input type="number" min="1" step="1" data-sf="series.'+i+'.shots" value="'+s.shots+'"></div>' +
       '<div class="field" style="flex:0 0 110px"><label>Valeur / tir</label><select data-sf="series.'+i+'.value">'+valueOpts(s.value)+'</select></div>' +
       (f.series.length > 1 ? '<button class="iconbtn" data-action="seance-series-remove" data-idx="'+i+'" title="Retirer cette série">✕</button>' : '') +
+      '<div class="field" style="flex:1 1 100%"><label>Consigne (facultatif, affichée à l\'élève)</label><textarea rows="2" data-sf="series.'+i+'.instr" placeholder="ex. Derrière la ligne à 3 pts, 5 positions, un tir par position">'+esc(s.instr||'')+'</textarea></div>' +
     '</div>';
   }).join('');
   return '<div class="card stack">' +
@@ -1752,11 +1764,11 @@ function computeTirRanking(scopeIds){
 // ---- classement général (points cumulés tir + matchs, par leçon et sur le cycle) ----
 // Points matchs (par ronde, pour chaque équipe) : victoire (5 pts si 3 marqueurs
 // différents, sinon 4) / égalité (3 pts si 3 marqueurs différents, sinon 2) /
-// défaite (3 pts si 3 marqueurs différents, sinon 1).
+// défaite (2 pts si 3 marqueurs différents, sinon 1).
 var MATCH_POINTS_TABLE = {
   win:  {three:5, normal:4},
   draw: {three:3, normal:2},
-  loss: {three:3, normal:1}
+  loss: {three:2, normal:1}
 };
 function matchPointsFor(result, hasThree){
   return MATCH_POINTS_TABLE[result][hasThree ? 'three' : 'normal'];
@@ -1978,7 +1990,7 @@ function renderProfClassementGeneral(){
       '</div>' +
       '<p class="muted">Classement général = points « précision au tir » + points « matchs » + points « super pouvoir ». « À l\'issue de la leçon N » cumule les leçons 1 à N ; la colonne « Évol. » montre les places gagnées ou perdues depuis la leçon précédente. ' +
       'Précision : l\'équipe qui a le plus marqué (total pondéré selon le nombre de tireurs, pour ne pas pénaliser une équipe à effectif réduit ou avec un·e absent·e) reçoit n-1 points, la suivante n-2, jusqu\'à 0 pour la dernière (n = nombre d\'équipes). ' +
-      'Matchs, par ronde : victoire 4 pts (5 si 3 marqueurs différents) / égalité 2 pts (3 si 3 marqueurs différents) / défaite 1 pt (3 si 3 marqueurs différents). ' +
+      'Matchs, par ronde : victoire 4 pts (5 si 3 marqueurs différents) / égalité 2 pts (3 si 3 marqueurs différents) / défaite 1 pt (2 si 3 marqueurs différents). ' +
       'Super pouvoir : chaque utilisation rapporte le bonus défini pour la leçon.</p>' +
       table +
     '</div>'
@@ -2186,7 +2198,7 @@ function handleAction(action, el){
     case 'seance-series-add':
       if (state.seanceForm && state.seanceForm.series.length < 10){
         var prevS = state.seanceForm.series[state.seanceForm.series.length-1] || {shots:10, value:1};
-        state.seanceForm.series.push({name:'Série '+(state.seanceForm.series.length+1), shots: prevS.shots, value: prevS.value});
+        state.seanceForm.series.push({name:'Série '+(state.seanceForm.series.length+1), shots: prevS.shots, value: prevS.value, instr:''});
       }
       render();
       break;
@@ -2588,7 +2600,8 @@ function createSeance(){
     return {
       name: (s.name || '').trim() || ('Série '+(i+1)),
       shots: Math.max(1, parseInt(s.shots, 10) || 10),
-      value: Math.max(1, parseInt(s.value, 10) || 1)
+      value: Math.max(1, parseInt(s.value, 10) || 1),
+      instr: (s.instr || '').trim()
     };
   });
   var bonus = Math.max(1, parseInt(f.powerBonus, 10) || 2);
@@ -2621,7 +2634,7 @@ function setSeanceFormField(path, value){
   var parts = path.split('.');
   if (parts[0] === 'series'){
     var s = f.series[parseInt(parts[1],10)]; if (!s) return;
-    s[parts[2]] = (parts[2] === 'name') ? value : (parseInt(value, 10) || '');
+    s[parts[2]] = (parts[2] === 'name' || parts[2] === 'instr') ? value : (parseInt(value, 10) || '');
   } else {
     f[parts[0]] = value;
   }
